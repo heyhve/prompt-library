@@ -16,6 +16,8 @@ const MultiSelect = React.forwardRef<HTMLDivElement, MultiSelectProps>(
   ({ value, onValueChange, options, label, allOptionLabel = "All", className }, ref) => {
     const triggerRef = React.useRef<HTMLDivElement>(null);
 
+    React.useImperativeHandle(ref, () => triggerRef.current!, []);
+
     React.useEffect(() => {
       if (triggerRef.current) {
         const width = triggerRef.current.offsetWidth;

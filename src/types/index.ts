@@ -56,6 +56,8 @@ export interface Prompt {
   modelType: string[];
   authorId: string;
   authorName: string;
+  xUsername?: string;
+  isAnonymous?: boolean;
   createdAt: string;
   updatedAt: string;
   upvotes: number;
@@ -63,6 +65,8 @@ export interface Prompt {
   favorites?: number;
   isFeatured: boolean;
   isFlagged: boolean;
+  flagReason?: string;
+  userVote?: 'up' | 'down' | null;
   usageTips?: string;
   recommendedModels?: string[];
   images?: {

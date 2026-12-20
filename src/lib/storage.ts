@@ -31,7 +31,6 @@ export async function uploadFile(
 
     // Generate unique filename
     const timestamp = Date.now();
-    const fileExt = file.name.split('.').pop()?.toLowerCase() || '';
     const sanitizedName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');
     const fileName = `${user.uid}/${timestamp}_${sanitizedName}`;
 

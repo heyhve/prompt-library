@@ -1,7 +1,7 @@
 import { auth } from './firebase';
 
 export async function getSupabaseHeaders() {
-  const user = auth.currentUser;
+  const user = auth?.currentUser;
   if (!user) {
     throw new Error('No user logged in');
   }

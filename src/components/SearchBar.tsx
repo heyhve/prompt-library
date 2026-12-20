@@ -1,12 +1,10 @@
+import { communityPrompts } from '@/lib/community';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useQuery } from '@tanstack/react-query';
-import { collection, query, orderBy, getDocs } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
-import { Prompt } from '@/types';
 
 interface SearchBarProps {
   searchQuery: string;
@@ -20,14 +18,7 @@ export function SearchBar({ searchQuery, onSearchChange }: SearchBarProps) {
 
   const { data: prompts } = useQuery({
     queryKey: ['search-bar-prompts'],
-    queryFn: async () => {
-      const q = query(collection(db, 'prompts'), orderBy('createdAt', 'desc'));
-      const querySnapshot = await getDocs(q);
-      return querySnapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      })) as Prompt[];
-    }
+    queryFn: communityPrompts
   });
 
   const filteredPrompts = prompts?.filter(prompt => {

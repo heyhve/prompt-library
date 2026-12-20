@@ -5,8 +5,8 @@ import { ArrowUpIcon as ArrowUpSolidIcon, ArrowDownIcon as ArrowDownSolidIcon } 
 import { useAuth } from '@/contexts/AuthContext';
 import { cn } from '@/lib/utils';
 import { LoginDialog } from '@/components/LoginDialog';
-import { doc, getDoc, setDoc, deleteDoc, runTransaction } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
+import { doc, increment, runTransaction } from 'firebase/firestore';
+import { db as database } from '@/lib/firebase';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 
@@ -33,6 +33,8 @@ export function VoteButtons({
 
   const voteMutation = useMutation({
     mutationFn: async ({ newVote }: { newVote: 'up' | 'down' | null }) => {
+      const db = database;
+      if (!db) throw new Error('Database unavailable');
       if (!user) throw new Error('User not authenticated');
 
       try {
@@ -43,24 +45,8 @@ export function VoteButtons({
           const voteRef = doc(db, 'votes', user.uid, 'prompts', promptId);
           
           console.log('Getting documents:', { promptId, userId: user.uid });
-          const promptDoc = await transaction.get(promptRef);
           const voteDoc = await transaction.get(voteRef);
-
-          if (!promptDoc.exists()) {
-            throw new Error('Prompt not found');
-          }
-
-          const promptData = promptDoc.data();
-          const currentScore = promptData.score || 0;
-          const currentVoteCount = promptData.voteCount || 0;
           const oldVote = voteDoc.exists() ? voteDoc.data().vote : null;
-
-          console.log('Current state:', { 
-            currentScore, 
-            currentVoteCount, 
-            oldVote, 
-            newVote 
-          });
 
           // Calculate score change and vote count change
           let scoreChange = 0;
@@ -109,19 +95,9 @@ export function VoteButtons({
           }
 
           // Update prompt score and vote count
-          const newScore = currentScore + scoreChange;
-          const newVoteCount = currentVoteCount + voteCountChange;
-          
-          console.log('Updating prompt:', { 
-            newScore, 
-            newVoteCount 
-          });
-          
-          transaction.update(promptRef, {
-            score: newScore,
-            voteCount: newVoteCount,
-            updatedAt: new Date()
-          });
+          const totals = {score: increment(scoreChange), voteCount: increment(voteCountChange), updatedAt: new Date()};
+          transaction.update(doc(db, 'communityPrompts', promptId), totals);
+          transaction.update(promptRef, totals);
 
           return { scoreChange, voteCountChange };
         });

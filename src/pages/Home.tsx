@@ -1,33 +1,23 @@
+import { communityPrompts } from '@/lib/community';
 import React, { useState, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   collection,
-  query,
-  orderBy,
   getDocs,
   doc,
   setDoc,
   deleteDoc,
-  limit,
-  startAfter,
-  DocumentData,
 } from "firebase/firestore";
 import {
-  PlusIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
-  FunnelIcon,
 } from "@heroicons/react/24/outline";
 import { db } from "@/lib/firebase";
 import { Prompt } from "@/types";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { PromptCard } from "@/components/PromptCard";
-import { ModelIcon } from "@/components/ModelIcon";
-import { AdUnit } from "@/components/AdUnit";
 import toast from "react-hot-toast";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -35,11 +25,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { MagnifyingGlassIcon } from "@heroicons/react/24/outline";
 import "@/styles/model-colors.css";
 import { MultiSelect } from "@/components/ui/multi-select";
-import { Badge } from "@/components/ui/badge";
-import { ScrollArea } from "@/components/ui/scroll-area";
 
 const modelTypes = [
   "All AI Models",
@@ -65,61 +52,26 @@ export function Home() {
     "All AI Models",
   ]);
   const [currentPage, setCurrentPage] = useState(1);
-  const [lastVisible, setLastVisible] = useState<DocumentData | null>(null);
   const [sortBy, setSortBy] = useState<SortOption>("newest");
   const { user } = useAuth();
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
 
   const { data: prompts, isLoading } = useQuery({
     queryKey: ["prompts", currentPage, sortBy],
     queryFn: async () => {
-      let q;
-      const promptsRef = collection(db, "prompts");
-
-      // Set up the base query with sorting
-      switch (sortBy) {
-        case "newest":
-          q = query(promptsRef, orderBy("createdAt", "desc"));
-          break;
-        case "oldest":
-          q = query(promptsRef, orderBy("createdAt", "asc"));
-          break;
-        case "top":
-          q = query(promptsRef, orderBy("score", "desc"));
-          break;
-        case "bottom":
-          q = query(promptsRef, orderBy("score", "asc"));
-          break;
-        default:
-          q = query(promptsRef, orderBy("createdAt", "desc"));
-      }
-
-      // Add pagination
-      if (currentPage > 1 && lastVisible) {
-        q = query(q, startAfter(lastVisible), limit(ITEMS_PER_PAGE));
-      } else {
-        q = query(q, limit(ITEMS_PER_PAGE));
-      }
-
-      const querySnapshot = await getDocs(q);
-      setLastVisible(querySnapshot.docs[querySnapshot.docs.length - 1]);
-
-      return querySnapshot.docs.filter((doc) => doc.data().isDraft !== true).map((doc) => ({
-        id: doc.id,
-        ...doc.data(),
-        modelType: Array.isArray(doc.data().modelType)
-          ? doc.data().modelType
-          : [doc.data().modelType].filter(Boolean),
-        tags: doc.data().tags || [],
-      })) as Prompt[];
+      const rows = await communityPrompts();
+      const direction = sortBy === 'oldest' || sortBy === 'bottom' ? 1 : -1;
+      const key = (item: Prompt) => sortBy === 'top' || sortBy === 'bottom'
+        ? item.score ?? 0 : new Date(item.createdAt).getTime();
+      return rows.sort((a,b) => direction * (key(a) - key(b)))
+        .slice((currentPage-1)*ITEMS_PER_PAGE, currentPage*ITEMS_PER_PAGE);
     },
   });
 
   const { data: favorites } = useQuery({
     queryKey: ["favorites", user?.uid],
     queryFn: async () => {
-      if (!user) return new Set<string>();
+      if (!user || !db) return new Set<string>();
       const favoritesRef = collection(db, "favorites", user.uid, "prompts");
       const querySnapshot = await getDocs(favoritesRef);
       return new Set(querySnapshot.docs.map((doc) => doc.id));
@@ -135,6 +87,7 @@ export function Home() {
       promptId: string;
       isFavorite: boolean;
     }) => {
+      if (!db) throw new Error('Database unavailable');
       if (!user) throw new Error("User not authenticated");
 
       // Ensure the parent document exists
@@ -193,7 +146,6 @@ export function Home() {
   const handleSortChange = (value: string) => {
     setSortBy(value as SortOption);
     setCurrentPage(1); // Reset to first page when changing sort
-    setLastVisible(null); // Reset pagination cursor
   };
 
   // Get unique categories from prompts
@@ -215,21 +167,6 @@ export function Home() {
     }
   }, []);
 
-  const getFilterLabel = (
-    selected: string[],
-    all: string[],
-    allLabel: string
-  ) => {
-    if (
-      selected.length === 0 ||
-      selected.length === all.length ||
-      (selected.length === 1 && selected[0] === allLabel)
-    ) {
-      return allLabel;
-    }
-    return `${selected.length} selected`;
-  };
-
   const handleCategoryChange = (values: string[]) => {
     if (values.includes("All")) {
       // If "All" is selected, select all categories
@@ -244,27 +181,6 @@ export function Home() {
       setSelectedCategories(values);
     }
     setCurrentPage(1);
-    setLastVisible(null);
-  };
-
-  const handleModelChange = (values: string[]) => {
-    if (values.includes("All AI Models")) {
-      // If "All" is selected, select all models
-      setSelectedModels(modelTypes);
-    } else if (values.length === 0) {
-      // If nothing is selected, select "All"
-      setSelectedModels(["All AI Models"]);
-    } else if (
-      selectedModels.includes("All AI Models") &&
-      !values.includes("All AI Models")
-    ) {
-      // If "All" was previously selected and now it's not, clear all selections
-      setSelectedModels([]);
-    } else {
-      setSelectedModels(values);
-    }
-    setCurrentPage(1);
-    setLastVisible(null);
   };
 
   const filteredPrompts =

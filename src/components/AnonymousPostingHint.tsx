@@ -6,7 +6,7 @@ export function AnonymousPostingHint() {
       <Info className="h-3.5 w-3.5" />
     </button>
     <span id="anonymous-posting-hint" role="tooltip" className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 w-64 -translate-x-1/2 rounded-md border border-paper-200 bg-paper-surface px-3 py-2 text-xs leading-5 text-paper-700 opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-      If checked your email will not be visible to the community
+      Hide your identity and keep media previews private.
     </span>
   </span>;
 }

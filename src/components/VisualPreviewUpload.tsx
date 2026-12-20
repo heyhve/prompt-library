@@ -1,3 +1,4 @@
+import { updatePrompt } from '@/lib/promptWrites.js';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Check, ImagePlus, LoaderCircle, Star, Trash2, Upload } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -6,7 +7,7 @@ import { PromptPreviewAsset } from '@/components/PromptPreviewAsset';
 import { auth, db } from '@/lib/firebase';
 import { deletePromptPreview, deletePromptPreviewFiles, MAX_VISUAL_PREVIEWS, uploadPromptPreview, validateVisualPreview } from '@/lib/visualPreviews';
 import type { PromptVisualPreview } from '@/types';
-import { doc, updateDoc } from 'firebase/firestore';
+import { doc } from 'firebase/firestore';
 
 interface VisualPreviewUploadProps {
   promptId?: string;
@@ -34,7 +35,7 @@ export function VisualPreviewUpload({ promptId, onEnsurePromptId, previews, onCh
 
   const persist = async (targetPromptId: string, next: PromptVisualPreview[]) => {
     if (!db) throw new Error('Prompt storage is not configured.');
-    await updateDoc(doc(db, 'prompts', targetPromptId), { visualPreviews: next, updatedAt: new Date() });
+    await updatePrompt(doc(db, 'prompts', targetPromptId), { visualPreviews: next, updatedAt: new Date() });
     onChange(next);
   };
 

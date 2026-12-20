@@ -1,10 +1,10 @@
+import { createPrompt, updatePrompt } from '@/lib/promptWrites.js';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { collection, addDoc, deleteDoc, doc, getDoc, getDocs, query, orderBy, updateDoc } from 'firebase/firestore';
+import { collection, addDoc, deleteDoc, doc, getDoc, getDocs, query, orderBy } from 'firebase/firestore';
 import { useQuery } from '@tanstack/react-query';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
-import { Prompt } from '@/types';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,7 +20,6 @@ import {
 } from '@/components/ui/select';
 import { AnonymousPostingHint } from '@/components/AnonymousPostingHint';
 import '@/styles/model-colors.css';
-import { AdUnit } from '@/components/AdUnit';
 import { ImageUpload } from '@/components/ImageUpload';
 import { isFeatureEnabled } from '@/lib/posthog';
 import { ThemeTagsField } from '@/components/ThemeTagsField';
@@ -63,7 +62,7 @@ export function CreatePrompt() {
   const submittedRef = useRef(false);
   const [visualPreviews, setVisualPreviews] = useState<PromptVisualPreview[]>([]);
   const [isPreviewUploading, setIsPreviewUploading] = useState(false);
-  const [isVisibilityUpdating, setIsVisibilityUpdating] = useState(false);
+  const isVisibilityUpdating = isSubmitting;
   const [formData, setFormData] = useState<CreatePromptFormData>({
     title: '',
     description: '',
@@ -115,6 +114,7 @@ export function CreatePrompt() {
     void (async () => {
       try {
         const draft = await getDoc(doc(db!, 'prompts', id));
+        if (draft.data()?.isDraft !== true) return;
         const storedMedia = draft.data()?.visualPreviews;
         const media = (Array.isArray(storedMedia) ? storedMedia : []) as PromptVisualPreview[];
         await Promise.all(media.map((item) => deletePromptPreviewFiles([item]).catch(() => undefined)));
@@ -127,7 +127,7 @@ export function CreatePrompt() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return;
+    if (!user || !db || isPreviewUploading || isSubmitting) return;
     if (!formData.theme) {
       toast.error('Choose a category before saving your prompt.');
       return;
@@ -136,6 +136,7 @@ export function CreatePrompt() {
     try {
       setIsSubmitting(true);
 
+      const migration = await preparePreviewVisibilityChange(visualPreviews, user.uid, formData.isPublic && !formData.isAnonymous);
       const promptData = {
         title: formData.title,
         description: formData.description,
@@ -148,17 +149,26 @@ export function CreatePrompt() {
         isPublic: formData.isPublic,
         authorId: user.uid,
         creatorId: user.uid,
+        isAnonymous: formData.isAnonymous,
         authorName: formData.isAnonymous ? 'Anonymous' : (user.displayName || 'Anonymous'),
         createdAt: new Date(),
         updatedAt: new Date(),
         upvotes: 0,
         images: formData.images,
-        visualPreviews,
+        visualPreviews: migration.previews,
+        publicX: user.show_x_as_author && !formData.isAnonymous ? user.xProfile?.username ?? null : null,
       };
 
-      const docRef = draftPromptId ? { id: draftPromptId } : await addDoc(collection(db, 'prompts'), promptData);
-      if (draftPromptId) await updateDoc(doc(db, 'prompts', draftPromptId), { ...promptData, isDraft: false });
+      const docRef = draftPromptId ? doc(db, 'prompts', draftPromptId) : doc(collection(db, 'prompts'));
+      try {
+        if (draftPromptId) await updatePrompt(docRef, { ...promptData, isDraft: false });
+        else await createPrompt(docRef, promptData);
+      } catch (error) {
+        await migration.rollbackNew();
+        throw error;
+      }
       submittedRef.current = true;
+      await migration.cleanupOld().catch(() => toast.error('The post was saved but preview cleanup needs attention.'));
       toast.success('Prompt created successfully!');
       navigate(`/prompt/${docRef.id}`);
     } catch (error) {
@@ -169,38 +179,8 @@ export function CreatePrompt() {
     }
   };
 
-  const handleVisibilityChange = async (isPublic: boolean) => {
-    if (isPublic === formData.isPublic || isVisibilityUpdating || isPreviewUploading) return;
-    if (visualPreviews.length === 0) {
-      setFormData((current) => ({ ...current, isPublic, isAnonymous: isPublic ? current.isAnonymous : false }));
-      return;
-    }
-    setIsVisibilityUpdating(true);
-    try {
-      if (!user || !db) throw new Error('Prompt storage is not configured.');
-      const targetPromptId = draftPromptId || await ensureDraftPromptId();
-      const migration = await preparePreviewVisibilityChange(visualPreviews, user.uid, isPublic);
-      try {
-        await updateDoc(doc(db, 'prompts', targetPromptId), { visualPreviews: migration.previews, updatedAt: new Date() });
-      } catch (error) {
-        await migration.rollbackNew().catch(() => undefined);
-        throw error;
-      }
-      try {
-        await migration.cleanupOld();
-      } catch (error) {
-        await updateDoc(doc(db, 'prompts', targetPromptId), { visualPreviews, updatedAt: new Date() }).catch(() => undefined);
-        await migration.rollbackNew().catch(() => undefined);
-        throw error;
-      }
-      setVisualPreviews(migration.previews);
-      setFormData((current) => ({ ...current, isPublic, isAnonymous: isPublic ? current.isAnonymous : false }));
-    } catch (error) {
-      console.error('Could not update preview visibility:', error);
-      toast.error(error instanceof Error ? error.message : 'Could not change prompt visibility.');
-    } finally {
-      setIsVisibilityUpdating(false);
-    }
+  const handleVisibilityChange = (isPublic: boolean) => {
+    if (!isPreviewUploading && !isSubmitting) setFormData(current => ({ ...current, isPublic }));
   };
 
   if (authLoading) {
@@ -315,7 +295,8 @@ export function CreatePrompt() {
           </div>
         )}
 
-        <VisualPreviewUpload previews={visualPreviews} onChange={setVisualPreviews} promptId={draftPromptId} onEnsurePromptId={ensureDraftPromptId} isPublic={formData.isPublic} onBusyChange={setIsPreviewUploading} disabled={isVisibilityUpdating} />
+        {formData.isAnonymous && <p className="text-sm">Only you can see previews on anonymous posts.</p>}
+        <VisualPreviewUpload previews={visualPreviews} onChange={setVisualPreviews} promptId={draftPromptId} onEnsurePromptId={ensureDraftPromptId} isPublic={false} onBusyChange={setIsPreviewUploading} disabled={isVisibilityUpdating} />
 
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting ? 'Creating...' : 'Create Prompt'}

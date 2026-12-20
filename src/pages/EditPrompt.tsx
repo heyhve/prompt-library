@@ -1,7 +1,8 @@
+import { updatePrompt, removePrompt } from '@/lib/promptWrites.js';
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery, UseQueryOptions } from "@tanstack/react-query";
-import { doc, getDoc, updateDoc, deleteDoc, getDocs, collection, orderBy, query as firestoreQuery } from "firebase/firestore";
+import { doc, getDoc, getDocs, collection, orderBy, query as firestoreQuery } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -13,7 +14,6 @@ import { toast } from "react-hot-toast";
 import { Prompt } from "@/types";
 import { ModelIcon } from "@/components/ModelIcon";
 import { TrashIcon } from "@heroicons/react/24/outline";
-import { AdUnit } from '@/components/AdUnit';
 import { useQueryClient } from "@tanstack/react-query";
 import { AI_MODELS } from '@/lib/constants';
 import {
@@ -60,6 +60,7 @@ export function EditPrompt() {
     queryKey: ["prompt", id],
     queryFn: async () => {
       if (!id) throw new Error("No prompt ID provided");
+      if (!db) throw new Error("Database unavailable");
       const docRef = doc(db, "prompts", id);
       const docSnap = await getDoc(docRef);
       if (!docSnap.exists()) {
@@ -112,13 +113,13 @@ export function EditPrompt() {
       setIsPublic(prompt.isPublic !== false);
       setImages(prompt.images || []);
       setVisualPreviews(Array.isArray(prompt.visualPreviews) ? prompt.visualPreviews : []);
-      setIsAnonymous(prompt.authorName === 'Anonymous');
+      setIsAnonymous(prompt.isAnonymous === true || prompt.authorName === 'Anonymous');
     }
   }, [prompt, user, navigate, id]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || !id || !prompt) return;
+    if (!user || !id || !prompt || !db || isPreviewUploading || isVisibilityUpdating) return;
     if (!theme) {
       toast.error("Choose a category before saving your prompt.");
       return;
@@ -132,7 +133,10 @@ export function EditPrompt() {
 
     try {
       const promptRef = doc(db, "prompts", id);
-      await updateDoc(promptRef, {
+      setIsVisibilityUpdating(true);
+      const migration = await preparePreviewVisibilityChange(visualPreviews, prompt.authorId, isPublic && !isAnonymous);
+      try {
+        await updatePrompt(promptRef, {
         title,
         description,
         content,
@@ -143,10 +147,18 @@ export function EditPrompt() {
         projectId: projectId || null,
         isPublic,
         images,
-        visualPreviews,
+        visualPreviews: migration.previews,
+        publicX: !isAnonymous && user.show_x_as_author && user.uid === prompt.authorId ? user.xProfile?.username ?? null : null,
+        isAnonymous,
         authorName: isAnonymous ? 'Anonymous' : (user.displayName || 'Anonymous'),
         updatedAt: new Date(),
-      });
+        });
+      } catch (error) {
+        await migration.rollbackNew();
+        throw error;
+      }
+      setVisualPreviews(migration.previews);
+      await migration.cleanupOld().catch(() => toast.error('Preview cleanup failed. An old file may still be accessible.'));
 
       // Invalidate both the specific prompt query and the prompts list
       queryClient.invalidateQueries({ queryKey: ["prompt", id] });
@@ -157,58 +169,27 @@ export function EditPrompt() {
     } catch (error) {
       console.error("Error updating prompt:", error);
       toast.error("Failed to update prompt");
-    }
-  };
-
-  const handleVisibilityChange = async (nextIsPublic: boolean) => {
-    if (nextIsPublic === isPublic || isVisibilityUpdating || isPreviewUploading) return;
-    if (!visualPreviews.length) {
-      setIsPublic(nextIsPublic);
-      if (!nextIsPublic) setIsAnonymous(false);
-      return;
-    }
-    if (!prompt || !user || !db) return;
-    setIsVisibilityUpdating(true);
-    try {
-      const migration = await preparePreviewVisibilityChange(visualPreviews, user.uid, nextIsPublic);
-      try {
-        await updateDoc(doc(db, "prompts", prompt.id), { visualPreviews: migration.previews, isPublic: nextIsPublic, updatedAt: new Date() });
-      } catch (error) {
-        await migration.rollbackNew().catch(() => undefined);
-        throw error;
-      }
-      try {
-        await migration.cleanupOld();
-      } catch (error) {
-        await updateDoc(doc(db, "prompts", prompt.id), { visualPreviews, isPublic, updatedAt: new Date() }).catch(() => undefined);
-        await migration.rollbackNew().catch(() => undefined);
-        throw error;
-      }
-      setVisualPreviews(migration.previews);
-      setIsPublic(nextIsPublic);
-      if (!nextIsPublic) setIsAnonymous(false);
-      queryClient.invalidateQueries({ queryKey: ["prompt", id] });
-      queryClient.invalidateQueries({ queryKey: ["prompts"] });
-    } catch (error) {
-      console.error("Could not update preview visibility:", error);
-      toast.error(error instanceof Error ? error.message : "Could not change prompt visibility.");
     } finally {
       setIsVisibilityUpdating(false);
     }
   };
 
+  const handleVisibilityChange = (value: boolean) => {
+    if (!isPreviewUploading && !isVisibilityUpdating) setIsPublic(value);
+  };
+
   const handleDelete = async () => {
-    if (!user || !id || !prompt) return;
+    if (!user || !id || !prompt || !db || isPreviewUploading || isVisibilityUpdating) return;
 
     // Check permissions
-    if (!user.isAdmin && prompt.authorId !== user.uid) {
+    if (user.role !== 'admin' && prompt.authorId !== user.uid) {
       toast.error("You don't have permission to delete this prompt");
       return;
     }
 
     try {
       await deletePromptPreviewFiles(prompt.visualPreviews || []);
-      await deleteDoc(doc(db, "prompts", id));
+      await removePrompt(doc(db, 'prompts', id));
       // Invalidate queries
       queryClient.invalidateQueries({ queryKey: ["prompt", id] });
       queryClient.invalidateQueries({ queryKey: ["prompts"] });
@@ -237,7 +218,6 @@ export function EditPrompt() {
     return null;
   }
 
-  const canEdit = user && (prompt.authorId === user.uid || user.role === 'admin');
 
   return (
     <div className="container mx-auto max-w-3xl px-5 py-9 font-brand">
@@ -318,7 +298,8 @@ export function EditPrompt() {
           </div>
         )}
 
-        <VisualPreviewUpload previews={visualPreviews} onChange={setVisualPreviews} promptId={prompt.id} isPublic={isPublic} onBusyChange={setIsPreviewUploading} disabled={isVisibilityUpdating} />
+        {isAnonymous && <p className="text-sm">Only you can see previews on anonymous posts.</p>}
+        <VisualPreviewUpload previews={visualPreviews} onChange={setVisualPreviews} promptId={prompt.id} isPublic={false} onBusyChange={setIsPreviewUploading} disabled={isVisibilityUpdating} />
 
         <div className="flex justify-between items-center">
           <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>

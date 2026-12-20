@@ -1,7 +1,8 @@
+import { readPrompt } from '@/lib/community';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { collection, query, where, getDocs, doc, deleteDoc, getDoc, setDoc } from 'firebase/firestore';
+import { collection, query, where, getDocs, doc, deleteDoc, setDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
 import { Prompt } from '@/types';
@@ -45,12 +46,10 @@ export function Profile() {
       
       const favoritePrompts = await Promise.all(
         querySnapshot.docs.map(async (favoriteDoc) => {
-          const promptRef = doc(db!, "prompts", favoriteDoc.id);
-          const promptSnap = await getDoc(promptRef);
-          if (!promptSnap.exists()) return null;
-          const data = promptSnap.data();
+          const data = await readPrompt(db!, favoriteDoc.id, true);
+          if (!data) return null;
           return {
-            id: promptSnap.id,
+            id: favoriteDoc.id,
             ...data,
             modelType: Array.isArray(data.modelType) ? data.modelType : [data.modelType].filter(Boolean),
             tags: data.tags || [],
@@ -78,9 +77,8 @@ export function Profile() {
         );
         toast.success('Removed from favorites');
       } else {
-        const promptRef = doc(db!, "prompts", promptId);
-        const promptSnap = await getDoc(promptRef);
-        if (!promptSnap.exists()) {
+        const promptData = await readPrompt(db!, promptId, true);
+        if (!promptData) {
           toast.error('Prompt not found');
           return;
         }
@@ -90,9 +88,8 @@ export function Profile() {
           timestamp: new Date(),
         });
 
-        const promptData = promptSnap.data();
         const newPrompt = {
-          id: promptSnap.id,
+          id: promptId,
           ...promptData,
           modelType: Array.isArray(promptData.modelType) 
             ? promptData.modelType 

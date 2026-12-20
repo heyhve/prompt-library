@@ -1,7 +1,7 @@
 import { useAuth } from '@/contexts/AuthContext';
 
 export function useRBAC() {
-  const { user, isAdmin, isCreator, canEditPrompt } = useAuth();
+  const { user, isAdmin, canEditPrompt } = useAuth();
 
   const can = {
     createPrompt: () => !!user,

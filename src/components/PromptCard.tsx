@@ -2,13 +2,11 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Prompt } from '@/types';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { ClipboardDocumentIcon, ClipboardDocumentCheckIcon, HeartIcon, PencilSquareIcon } from '@heroicons/react/24/outline';
 import { HeartIcon as HeartSolidIcon } from '@heroicons/react/24/solid';
 import { useAuth } from '@/contexts/AuthContext';
-import { ModelIcon } from '@/components/ModelIcon';
-import { cn } from '@/lib/utils';
 import toast from 'react-hot-toast';
 import { SharePrompt } from '@/components/SharePrompt';
 import { ImagePreview } from './ImagePreview';
@@ -31,7 +29,7 @@ export function PromptCard({ prompt, onFavorite, isFavorite }: PromptCardProps) 
   const [pendingFavorite, setPendingFavorite] = useState<null | { promptId: string; isCurrentlyFavorite: boolean }>(null);
 
   const isAuthor = user?.uid === prompt.authorId;
-  const isAdmin = user?.isAdmin;
+  const isAdmin = user?.role === 'admin';
   const canEdit = user && (isAuthor || isAdmin);
 
   const handleCopy = async () => {

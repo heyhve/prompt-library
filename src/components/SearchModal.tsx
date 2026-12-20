@@ -1,3 +1,4 @@
+import { communityPrompts } from '@/lib/community';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -27,9 +28,16 @@ export function SearchModal({ isOpen, onClose }: SearchModalProps) {
     queryKey: ['prompt-search', user?.uid ?? 'signed-out'],
     queryFn: async () => {
       if (!db) return { prompts: [] as Prompt[], projects: [] as { id: string; name: string }[] };
-      const queries = [getDocs(query(collection(db, 'prompts'), where('isPublic', '==', true))), ...(user ? [getDocs(query(collection(db, 'prompts'), where('authorId', '==', user.uid)))] : []), ...(user ? [getDocs(collection(db, 'users', user.uid, 'projects'))] : [])];
-      const [publicSnap, ownSnap, projectSnap] = await Promise.all(queries);
-      const prompts = [...publicSnap.docs, ...(ownSnap?.docs ?? [])].filter((doc, index, list) => doc.data().isDraft !== true && list.findIndex((other) => other.id === doc.id) === index).map((doc) => ({ id: doc.id, ...doc.data(), tags: Array.isArray(doc.data().tags) ? doc.data().tags : [] } as Prompt));
+      const [community, ownSnap, projectSnap] = await Promise.all([
+        communityPrompts(),
+        user ? getDocs(query(collection(db, 'prompts'), where('authorId', '==', user.uid))) : undefined,
+        user ? getDocs(collection(db, 'users', user.uid, 'projects')) : undefined,
+      ]);
+      const merged = new Map(community.map(item => [item.id, item]));
+      ownSnap?.docs.forEach(d => {
+        if (!d.data().isDraft) merged.set(d.id, { ...d.data(), id: d.id } as Prompt);
+      });
+      const prompts = Array.from(merged.values());
       return { prompts, projects: (projectSnap?.docs ?? []).map((doc) => ({ id: doc.id, name: String(doc.data().name ?? 'Project') })) };
     }, enabled: isOpen, staleTime: 0
   });
@@ -94,7 +102,7 @@ export function SearchModal({ isOpen, onClose }: SearchModalProps) {
                     {/* First row: Model icon and title */}
                     <div className="flex items-center gap-2">
                       <ModelIcon model={prompt.modelType?.[0] ?? 'All AI Models'} className="w-4 h-4" />
-                      <div className="font-medium truncate">{prompt.title}</div><span className="text-xs text-muted-foreground">{prompt.authorId === user?.uid ? 'Your prompt' : 'Community prompt'}</span>
+                      <div className="font-medium truncate">{prompt.title}</div><span className="text-xs text-muted-foreground">{user && prompt.authorId === user.uid ? 'Your prompt' : 'Community prompt'}</span>
                     </div>
                     {/* Second row: Description */}
                     <div className="text-sm text-muted-foreground line-clamp-1">

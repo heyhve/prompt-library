@@ -1,30 +1,17 @@
+import { readPrompt } from '@/lib/community';
 import { useState, useEffect } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { doc, getDoc, setDoc, deleteDoc } from 'firebase/firestore';
-import { ClipboardDocumentIcon, ClipboardDocumentCheckIcon, HeartIcon, PencilSquareIcon, TrashIcon, FlagIcon } from '@heroicons/react/24/outline';
+import { ClipboardDocumentIcon, ClipboardDocumentCheckIcon, HeartIcon, PencilSquareIcon } from '@heroicons/react/24/outline';
 import { HeartIcon as HeartSolidIcon } from '@heroicons/react/24/solid';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
 import { Prompt } from '@/types';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 import { ModelIcon } from '@/components/ModelIcon';
 import { cn } from '@/lib/utils';
 import { SharePrompt } from '@/components/SharePrompt';
@@ -33,7 +20,6 @@ import { VoteButtons } from '@/components/VoteButtons';
 import { isFeatureEnabled } from '@/lib/posthog';
 import { PromptAuthor } from '@/components/PromptAuthor';
 import { VisualPreviewGallery } from '@/components/VisualPreviewGallery';
-import { deletePromptPreviewFiles } from '@/lib/visualPreviews';
 
 export default function PromptDetail() {
   const { id } = useParams<{ id: string }>();
@@ -41,15 +27,13 @@ export default function PromptDetail() {
   const { user, isAdmin } = useAuth();
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   const [isFavorite, setIsFavorite] = useState(false);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const queryClient = useQueryClient();
   const [isCopied, setIsCopied] = useState(false);
-  const [editedPrompt, setEditedPrompt] = useState<Partial<Prompt> | null>(null);
-  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
 
   const toggleFavoriteMutation = useMutation({
     mutationFn: async ({ promptId, isFavorite }: { promptId: string; isFavorite: boolean }) => {
+      if (!db) throw new Error('Database unavailable');
       if (!user) throw new Error('User not authenticated');
 
       const favoriteRef = doc(db, 'favorites', user.uid, 'prompts', promptId);
@@ -83,17 +67,15 @@ export default function PromptDetail() {
 
       setIsLoading(true);
       try {
-        const docRef = doc(db, 'prompts', id);
-        const docSnap = await getDoc(docRef);
+        if (!db) throw new Error("Database unavailable");
+        const data = await readPrompt(db, id, !!user);
 
-        if (!docSnap.exists()) {
+        if (!data) {
           toast.error('Prompt not found');
           navigate('/');
           return;
         }
 
-        const data = docSnap.data();
-        console.log('Raw prompt data:', data); // Debug log
 
         // Validate required fields
         const requiredFields = ['title', 'content', 'description', 'category'];
@@ -122,7 +104,10 @@ export default function PromptDetail() {
         }
 
         const promptData = {
-          id: docSnap.id,
+          id,
+          isFeatured: !!data.isFeatured,
+          isFlagged: !!data.isFlagged,
+          creatorId: data.creatorId || "",
           title: data.title,
           description: data.description,
           content: data.content,
@@ -133,6 +118,7 @@ export default function PromptDetail() {
           userId: data.userId || data.authorId || '',
           authorId: data.authorId || data.userId || '',
           authorName: data.authorName || 'Anonymous',
+          xUsername: data.xUsername,
           isPublic: data.isPublic === true,
           createdAt: data.createdAt?.toDate() || new Date(),
           updatedAt: data.updatedAt?.toDate() || new Date(),
@@ -148,7 +134,6 @@ export default function PromptDetail() {
           voteCount: data.voteCount || 0,
         } as Prompt;
 
-        console.log('Processed prompt data:', promptData); // Debug log
         setPrompt(promptData);
 
         // Check if user has favorited
@@ -209,46 +194,6 @@ export default function PromptDetail() {
       return;
     }
     toggleFavoriteMutation.mutate({ promptId: prompt.id, isFavorite });
-  };
-
-  const handleDelete = async () => {
-    if (!prompt || !user) return;
-
-    const promptUserId = prompt.authorId;
-    if (!promptUserId || (promptUserId !== user.uid && !user.isAdmin)) {
-      toast.error("You don't have permission to delete this prompt");
-      return;
-    }
-
-    try {
-      await deletePromptPreviewFiles(prompt.visualPreviews || []);
-      await deleteDoc(doc(db, 'prompts', prompt.id));
-      toast.success('Prompt deleted successfully');
-      navigate('/');
-    } catch (error) {
-      console.error('Error deleting prompt:', error);
-      toast.error('Failed to delete prompt');
-    }
-  };
-
-  const handleEdit = async () => {
-    if (!prompt || !user || !editedPrompt) return;
-
-    try {
-      const promptRef = doc(db, 'prompts', prompt.id);
-      await setDoc(promptRef, {
-        ...prompt,
-        ...editedPrompt,
-        updatedAt: new Date().toISOString(),
-      }, { merge: true });
-
-      setPrompt({ ...prompt, ...editedPrompt });
-      setIsEditDialogOpen(false);
-      toast.success('Prompt updated successfully');
-    } catch (error) {
-      console.error('Error updating prompt:', error);
-      toast.error('Failed to update prompt');
-    }
   };
 
   const isAuthor = user?.uid === prompt?.authorId;
@@ -342,7 +287,7 @@ export default function PromptDetail() {
             <div className="w-full">
               <CardTitle className="text-2xl break-words">{prompt?.title}</CardTitle>
               <CardDescription className="mt-1">
-                Created by {prompt?.isPublic ? <PromptAuthor authorId={prompt.authorId} fallbackName={prompt.authorName || 'Anonymous'} /> : prompt?.authorName || 'Anonymous'}
+                Created by {prompt?.isPublic ? <PromptAuthor xUsername={prompt.xUsername} authorId={prompt.authorId} fallbackName={prompt.authorName || 'Anonymous'} /> : prompt?.authorName || 'Anonymous'}
               </CardDescription>
             </div>
           </div>
@@ -362,7 +307,7 @@ export default function PromptDetail() {
               <div className="min-w-0 flex-1">
                 <CardTitle className="text-3xl">{prompt?.title}</CardTitle>
                 <CardDescription className="mt-2">
-                  Created by {prompt?.isPublic ? <PromptAuthor authorId={prompt.authorId} fallbackName={prompt.authorName || 'Anonymous'} /> : prompt?.authorName || 'Anonymous'}
+                  Created by {prompt?.isPublic ? <PromptAuthor xUsername={prompt.xUsername} authorId={prompt.authorId} fallbackName={prompt.authorName || 'Anonymous'} /> : prompt?.authorName || 'Anonymous'}
                 </CardDescription>
               </div>
             </div>

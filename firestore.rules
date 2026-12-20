@@ -32,15 +32,16 @@ service cloud.firestore {
     // Users collection
     match /users/{userId} {
       allow read: if isAdmin() || (isAuthenticated() && isOwner(userId));
-      allow create: if isAuthenticated() && isOwner(userId);
+      allow create: if isAuthenticated() && isOwner(userId) &&
+        request.resource.data.get('role', 'viewer') == 'viewer';
       allow update: if isAdmin() || (isOwner(userId) &&
         (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['role'])));
       allow delete: if isAdmin();
     }
 
-    // Public, display-only author projection. Never include contact or account data here.
+    // Private account preferences. The UID must never be a public profile lookup key.
     match /publicAuthorProfiles/{userId} {
-      allow get: if true;
+      allow get: if isAuthenticated() && isOwner(userId);
       allow list: if false;
       allow create, update: if isAuthenticated() && isOwner(userId) &&
         request.resource.data.keys().hasOnly(['displayName', 'photoURL', 'identityType', 'xUsername', 'xProfileUrl']) &&
@@ -52,15 +53,67 @@ service cloud.firestore {
       allow delete: if isAuthenticated() && isOwner(userId);
     }
 
-    // Prompts collection
+    function manages(p) {
+      return isAuthenticated() && (p.get('authorId', '') == request.auth.uid ||
+        p.get('creatorId', '') == request.auth.uid || isAdmin());
+    }
+    function published(p) {
+      return p.get('isPublic', false) == true && p.get('isDraft', false) == false;
+    }
+    function validView(p, v) {
+      let anonymous = p.get('isAnonymous', false) == true || p.get('authorName', 'Anonymous') in ['Anonymous', ''];
+      let common = ['isPublic','isAnonymous','authorName','title','description','content','theme',
+        'category','tags','modelType','createdAt','updatedAt','score','voteCount','upvotes','favorites'];
+      return published(p) && v.isPublic == true && v.isAnonymous == anonymous &&
+        v.title == p.title && v.content == p.content && v.description == p.description &&
+        v.category == p.category && v.theme == p.get('theme', '') &&
+        v.tags == p.get('tags', []) && v.modelType == p.get('modelType', []) &&
+        v.createdAt == p.createdAt && v.updatedAt == p.updatedAt &&
+        v.get('score',0) == p.get('score',0) && v.get('voteCount',0) == p.get('voteCount',0) &&
+        v.get('upvotes',0) == p.get('upvotes',0) && v.get('favorites',0) == p.get('favorites',0) &&
+        (anonymous
+          ? (v.keys().hasOnly(common) && v.authorName == 'Anonymous')
+          : (v.keys().hasOnly(common.concat(['visualPreviews','xUsername'])) &&
+            v.authorName in [p.authorName,'Community member'] &&
+            v.get('xUsername', null) == p.get('publicX', null)));
+    }
+    function synced(id, p) {
+      let view = /databases/$(database)/documents/communityPrompts/$(id);
+      return published(p) ? validView(p, getAfter(view).data) : !existsAfter(view);
+    }
+    function totalsOnly() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['score','voteCount','updatedAt']) &&
+        request.resource.data.updatedAt is timestamp &&
+        request.resource.data.score is int && request.resource.data.voteCount is int;
+    }
+
+    // Only the projection can be read by visitors, including signed-in nonowners.
+    match /communityPrompts/{promptId} {
+      function sourceAfter() {
+        return getAfter(/databases/$(database)/documents/prompts/$(promptId)).data;
+      }
+      allow read: if true;
+      allow create: if isAuthenticated() && manages(sourceAfter()) &&
+        validView(sourceAfter(), request.resource.data);
+      allow update: if isAuthenticated() && (manages(sourceAfter()) || totalsOnly()) &&
+        validView(sourceAfter(), request.resource.data);
+      allow delete: if isAuthenticated() &&
+        manages(get(/databases/$(database)/documents/prompts/$(promptId)).data) &&
+        (!existsAfter(/databases/$(database)/documents/prompts/$(promptId)) || !published(sourceAfter()));
+    }
+
     match /prompts/{promptId} {
-      allow read: if resource.data.isPublic == true || (isAuthenticated() && (resource.data.authorId == request.auth.uid || resource.data.creatorId == request.auth.uid)) || (resource.data.isPublic == null && resource.data.visibility != 'private');
-      allow create: if isAuthenticated() && request.resource.data.authorId == request.auth.uid && request.resource.data.creatorId == request.auth.uid && hasValidPreviewCount(request.resource.data);
-      allow update: if isAdmin() ||
-                   (isAuthenticated() && (resource.data.authorId == request.auth.uid || resource.data.creatorId == request.auth.uid) && hasValidPreviewCount(request.resource.data)) ||
-                   (isAuthenticated() &&
-                    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['score', 'updatedAt', 'voteCount', 'userVote']));
-      allow delete: if isAdmin() || (isAuthenticated() && (resource.data.authorId == request.auth.uid || resource.data.creatorId == request.auth.uid));
+      allow read: if isAuthenticated() && (resource.data.authorId == request.auth.uid ||
+        resource.data.get('creatorId', '') == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() && request.resource.data.authorId == request.auth.uid &&
+        request.resource.data.creatorId == request.auth.uid && hasValidPreviewCount(request.resource.data) &&
+        synced(promptId, request.resource.data);
+      allow update: if isAuthenticated() &&
+        (manages(resource.data) || (published(resource.data) && totalsOnly())) &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['authorId','creatorId']) &&
+        hasValidPreviewCount(request.resource.data) && synced(promptId, request.resource.data);
+      allow delete: if manages(resource.data) &&
+        !existsAfter(/databases/$(database)/documents/communityPrompts/$(promptId));
     }
 
     match /users/{userId}/projects/{projectId} {

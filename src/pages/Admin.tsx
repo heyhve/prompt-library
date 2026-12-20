@@ -1,5 +1,7 @@
+import { updatePrompt, removePrompt } from '@/lib/promptWrites.js';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate } from 'react-router-dom';
+import type { Firestore } from 'firebase/firestore';
 import {
   Container,
   Typography,
@@ -24,11 +26,10 @@ import {
   Star,
   StarBorder,
   Delete,
-  Edit,
   ContentCopy,
 } from '@mui/icons-material';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { collection, query, where, getDocs, getDoc, doc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { collection, query, where, getDocs, getDoc, doc } from 'firebase/firestore';
 import { deletePromptPreviewFiles } from '@/lib/visualPreviews';
 import { db } from '../lib/firebase';
 import { useAuth } from '../contexts/AuthContext';
@@ -62,31 +63,18 @@ function TabPanel(props: TabPanelProps) {
   );
 }
 
-interface Prompt {
-  id: string;
-  title: string;
-  content: string;
-  category: string;
-  modelTypes: string[];
-  tags: string[];
-  isFlagged?: boolean;
-  flagReason?: string;
-  // ... other properties
+export default function Admin() {
+  const { isAdmin } = useAuth();
+  if (!isAdmin() || !db) return <Navigate to="/" replace />;
+  return <AdminDashboard db={db} />;
 }
 
-export default function Admin() {
-  const navigate = useNavigate();
-  const { user } = useAuth();
+function AdminDashboard({ db }: { db: Firestore }) {
   const queryClient = useQueryClient();
   const [tabValue, setTabValue] = useState(0);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [selectedPrompt, setSelectedPrompt] = useState<Prompt | null>(null);
   const [flagReason, setFlagReason] = useState('');
-
-  if (!user?.isAdmin) {
-    navigate('/');
-    return null;
-  }
 
   const { data: flaggedPrompts, isLoading: flaggedLoading } = useQuery({
     queryKey: ['flaggedPrompts'],
@@ -114,7 +102,7 @@ export default function Admin() {
 
   const updatePromptMutation = useMutation({
     mutationFn: async ({ promptId, updates }: { promptId: string; updates: Partial<Prompt> }) => {
-      await updateDoc(doc(db, 'prompts', promptId), updates);
+      await updatePrompt(doc(db, 'prompts', promptId), updates);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['flaggedPrompts'] });
@@ -130,7 +118,7 @@ export default function Admin() {
     mutationFn: async (promptId: string) => {
       const snap = await getDoc(doc(db, 'prompts', promptId));
       if (snap.exists()) await deletePromptPreviewFiles(Array.isArray(snap.data().visualPreviews) ? snap.data().visualPreviews : []);
-      await deleteDoc(doc(db, 'prompts', promptId));
+      await removePrompt(doc(db, 'prompts', promptId));
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['flaggedPrompts'] });
