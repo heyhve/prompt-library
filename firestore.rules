@@ -13,13 +13,6 @@ service cloud.firestore {
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
     }
 
-    function isCreator() {
-      return isAuthenticated() &&
-        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'creator' ||
-         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin');
-    }
-
     function isOwner(userId) {
       return request.auth.uid == userId;
     }
@@ -34,7 +27,7 @@ service cloud.firestore {
       allow read: if isAdmin() || (isAuthenticated() && isOwner(userId));
       allow create: if isAuthenticated() && isOwner(userId) &&
         request.resource.data.get('role', 'viewer') == 'viewer';
-      allow update: if isAdmin() || (isOwner(userId) &&
+      allow update: if isAdmin() || (isAuthenticated() && isOwner(userId) &&
         (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['role'])));
       allow delete: if isAdmin();
     }
@@ -81,6 +74,22 @@ service cloud.firestore {
       let view = /databases/$(database)/documents/communityPrompts/$(id);
       return published(p) ? validView(p, getAfter(view).data) : !existsAfter(view);
     }
+    function voteValue(data) {
+      return data.vote == 'up' ? 1 : -1;
+    }
+
+    // Only the caller's own vote can change the aggregate, in the same transaction.
+    function validVoteChange(id, before, after) {
+      let path = /databases/$(database)/documents/votes/$(request.auth.uid)/prompts/$(id);
+      let oldVote = exists(path) ? voteValue(get(path).data) : 0;
+      let newVote = existsAfter(path) ? voteValue(getAfter(path).data) : 0;
+      return published(before) && oldVote != newVote &&
+        after.score == before.get('score', 0) + newVote - oldVote &&
+        after.voteCount == before.get('voteCount', 0)
+          + (newVote == 0 ? 0 : 1) - (oldVote == 0 ? 0 : 1) &&
+        after.voteCount >= 0;
+    }
+
     function totalsOnly() {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['score','voteCount','updatedAt']) &&
         request.resource.data.updatedAt is timestamp &&
@@ -106,10 +115,14 @@ service cloud.firestore {
       allow read: if isAuthenticated() && (resource.data.authorId == request.auth.uid ||
         resource.data.get('creatorId', '') == request.auth.uid || isAdmin());
       allow create: if isAuthenticated() && request.resource.data.authorId == request.auth.uid &&
-        request.resource.data.creatorId == request.auth.uid && hasValidPreviewCount(request.resource.data) &&
+        request.resource.data.creatorId == request.auth.uid &&
+        request.resource.data.get('score', 0) == 0 && request.resource.data.get('voteCount', 0) == 0 &&
+        hasValidPreviewCount(request.resource.data) &&
         synced(promptId, request.resource.data);
       allow update: if isAuthenticated() &&
-        (manages(resource.data) || (published(resource.data) && totalsOnly())) &&
+        ((manages(resource.data) &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['score','voteCount'])) ||
+         (totalsOnly() && validVoteChange(promptId, resource.data, request.resource.data))) &&
         !request.resource.data.diff(resource.data).affectedKeys().hasAny(['authorId','creatorId']) &&
         hasValidPreviewCount(request.resource.data) && synced(promptId, request.resource.data);
       allow delete: if manages(resource.data) &&
@@ -130,19 +143,17 @@ service cloud.firestore {
       }
     }
 
-    // Votes collection
-    match /votes/{userId} {
-      match /prompts/{promptId} {
-        allow read: if isAuthenticated();
-        allow create, update, delete: if isAuthenticated() && isOwner(userId);
-      }
-    }
-
-    // Allow reading all votes for a prompt
     match /votes/{userId}/prompts/{promptId} {
-      allow read: if isAuthenticated();
-      allow create, update: if isAuthenticated() && isOwner(userId);
-      allow delete: if isAuthenticated() && isOwner(userId);
+      function consistentVote() {
+        let prompt = /databases/$(database)/documents/prompts/$(promptId);
+        return isAuthenticated() && isOwner(userId) &&
+          validVoteChange(promptId, get(prompt).data, getAfter(prompt).data);
+      }
+      allow get: if isAuthenticated() && isOwner(userId);
+      allow create, update: if consistentVote() &&
+        request.resource.data.keys().hasOnly(['vote', 'timestamp']) &&
+        request.resource.data.vote in ['up', 'down'] && request.resource.data.timestamp is timestamp;
+      allow delete: if consistentVote();
     }
   }
 }

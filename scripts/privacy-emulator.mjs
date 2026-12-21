@@ -70,9 +70,24 @@ try {
   assert.equal((await getDoc(view(guest,'new'))).data().authorName,'Named');
   await updatePrompt(ref(owner,'new'),{isAnonymous:true,authorName:'Anonymous'});
   safe((await getDoc(view(guest,'new'))).data());
+  const voteRef = doc(other,'votes','other','prompts','new');
+  const unpaired=writeBatch(other);
+  for(const target of [ref(other,'new'),view(other,'new')])unpaired.update(target,{score:increment(1),voteCount:increment(1),updatedAt:new Date()});
+  await denied(unpaired.commit());
   const batch=writeBatch(other);
+  batch.set(voteRef, {vote:'up',timestamp:new Date()});
   for(const target of [ref(other,'new'),view(other,'new')])batch.update(target,{score:increment(1),voteCount:increment(1),updatedAt:new Date(1000)});
   await batch.commit();
+  assert.equal((await getDoc(voteRef)).data().vote,'up');
+  await denied(getDoc(doc(owner,'votes','other','prompts','new')));
+  await denied(deleteDoc(voteRef));
+  for (const [vote,score,count] of [['down',-1,1],[null,0,0]]) {
+    const change=writeBatch(other);
+    if(vote) change.set(voteRef,{vote,timestamp:new Date()});
+    else change.delete(voteRef);
+    for(const target of [ref(other,'new'),view(other,'new')])change.update(target,{score,voteCount:count,updatedAt:new Date()});
+    await change.commit();
+  }
   await removePrompt(ref(owner,'new'));
   assert.equal((await getDoc(view(guest,'new'))).exists(),false);
   console.log('PASS 100 source records, owner library, future creation, privacy changes, edit, deletion, media exclusion and access rules');

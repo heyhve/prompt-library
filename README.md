@@ -97,9 +97,9 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ## Production hosting
 
-Pushes to main and cleanup-performance run checks without production settings.
+Pull requests and pushes to main and cleanup-performance run checks without production settings.
 After merging the workflow into main, configure GitHub Actions secrets for
-each VITE_ name in .env.example using the existing **public client** settings.
+each required VITE_ name in .env.example using the existing **public client** settings.
 Vite embeds these values in browser JavaScript. Never provide an admin,
 service-role or personal key. The Firebase service account belongs only in
 FIREBASE_SERVICE_ACCOUNT_PROMPT_LIBRARY_60332 for the deployment step.
@@ -107,3 +107,15 @@ FIREBASE_SERVICE_ACCOUNT_PROMPT_LIBRARY_60332 for the deployment step.
 To publish, select Actions → Build and publish Prompt Lab → Run workflow
 on main. The runner builds dist/ and publishes only the prompt-lab-app
 Hosting target. Never commit dist/ or local environment files.
+
+## Security checks
+
+Pull requests run the Firebase emulator tests with a demo project and no deployment credentials.
+Production releases are manual. Deploying Hosting does not publish Firebase security rules.
+Compare the active rules with the reviewed files before publishing Firestore or Storage rules.
+Use supabase/audit.sql to review the active policies and bucket flags before applying the SQL migration.
+
+For App Check, register the web app with reCAPTCHA Enterprise in Firebase and add its
+public site key as the Actions repository **variable** VITE_RECAPTCHA_ENTERPRISE_SITE_KEY.
+Deploy and review token metrics before enabling enforcement. Keep local development
+and previews separate from production. Never put a server key in a VITE_ variable.

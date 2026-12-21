@@ -38,13 +38,11 @@ export function VoteButtons({
       if (!user) throw new Error('User not authenticated');
 
       try {
-        console.log('Starting vote transaction:', { promptId, userId: user.uid, newVote });
         
         const result = await runTransaction(db, async (transaction) => {
           const promptRef = doc(db, 'prompts', promptId);
           const voteRef = doc(db, 'votes', user.uid, 'prompts', promptId);
           
-          console.log('Getting documents:', { promptId, userId: user.uid });
           const voteDoc = await transaction.get(voteRef);
           const oldVote = voteDoc.exists() ? voteDoc.data().vote : null;
 
@@ -80,14 +78,11 @@ export function VoteButtons({
             voteCountChange = oldVote ? -1 : 0;
           }
 
-          console.log('Calculated changes:', { scoreChange, voteCountChange });
 
           // Update or delete vote document
           if (newVote === null) {
-            console.log('Deleting vote document');
             transaction.delete(voteRef);
           } else {
-            console.log('Setting vote document:', { vote: newVote });
             transaction.set(voteRef, {
               vote: newVote,
               timestamp: new Date(),
@@ -102,7 +97,6 @@ export function VoteButtons({
           return { scoreChange, voteCountChange };
         });
 
-        console.log('Transaction completed successfully:', result);
         return result;
       } catch (error) {
         console.error('Transaction failed:', error);
@@ -110,7 +104,6 @@ export function VoteButtons({
       }
     },
     onSuccess: (_, { newVote }) => {
-      console.log('Vote mutation succeeded:', { newVote });
       
       // Update local state
       setVote(newVote);
@@ -147,7 +140,6 @@ export function VoteButtons({
       return;
     }
 
-    console.log('Handling vote:', { currentVote: vote, newVote });
 
     // If clicking the same vote again, remove the vote
     if (vote === newVote) {
