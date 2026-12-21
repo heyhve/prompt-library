@@ -1,0 +1,65 @@
+name: Build and publish Prompt Lab
+on:
+  push:
+    branches: [cleanup-performance, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hosting:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Reject tracked builds and local configuration
+        run: |
+          if git ls-files -- dist/ '.env' '.env.*' ':!.env.example' | grep -q .; then
+            echo "::error::Remove generated files and local configuration from Git."
+            exit 1
+          fi
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - name: Check build without production settings
+        if: github.event_name == 'push'
+        run: npm run build
+      - name: Build production client
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        env:
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_FIREBASE_MEASUREMENT_ID: ${{ secrets.VITE_FIREBASE_MEASUREMENT_ID }}
+          VITE_POSTHOG_KEY: ${{ secrets.VITE_POSTHOG_KEY }}
+          VITE_POSTHOG_HOST: ${{ secrets.VITE_POSTHOG_HOST }}
+        run: |
+          while IFS='=' read -r name _; do
+            if [[ "$name" == VITE_* && -z "${!name:-}" ]]; then
+              echo "::error::Missing client configuration for $name"
+              exit 1
+            fi
+          done < .env.example
+          test "$VITE_FIREBASE_PROJECT_ID" = prompt-library-60332
+          [[ "$VITE_SUPABASE_ANON_KEY" == sb_publishable_* ]]
+          [[ "$VITE_POSTHOG_KEY" == phc_* ]]
+          npm run build
+      - name: Publish Firebase Hosting only
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        uses: FirebaseExtended/action-hosting-deploy@29553fc0f0df023a63adbadd02d89f8e4011932a # v0
+        with:
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_PROMPT_LIBRARY_60332 }}
+          projectId: prompt-library-60332
+          target: prompt-lab-app
+          channelId: live

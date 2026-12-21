@@ -94,3 +94,16 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 - [Material-UI](https://mui.com/) for the UI components
 - [Firebase](https://firebase.google.com/) for the backend services
 - [React Query](https://tanstack.com/query/latest) for data fetching and caching # prompt-library
+
+## Production hosting
+
+Pushes to main and cleanup-performance run checks without production settings.
+After merging the workflow into main, configure GitHub Actions secrets for
+each VITE_ name in .env.example using the existing **public client** settings.
+Vite embeds these values in browser JavaScript. Never provide an admin,
+service-role or personal key. The Firebase service account belongs only in
+FIREBASE_SERVICE_ACCOUNT_PROMPT_LIBRARY_60332 for the deployment step.
+
+To publish, select Actions → Build and publish Prompt Lab → Run workflow
+on main. The runner builds dist/ and publishes only the prompt-lab-app
+Hosting target. Never commit dist/ or local environment files.
