@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Image as ImageIcon, LoaderCircle, Play } from 'lucide-react';
 import type { PromptVisualPreview } from '@/types';
-import { getPrivatePreviewObjectUrl } from '@/lib/visualPreviews';
 
 interface PromptPreviewAssetProps {
   media: PromptVisualPreview;
@@ -47,7 +46,9 @@ export function PromptPreviewAsset({ media, className = '', eager = false, contr
     let loadedUrl = '';
     setObjectUrl('');
     setHasError(false);
-    void getPrivatePreviewObjectUrl(sourcePath, media, !!thumbnailPath).then((url) => {
+    void import('@/lib/visualPreviews')
+      .then(({ getPrivatePreviewObjectUrl }) => getPrivatePreviewObjectUrl(sourcePath, media, !!thumbnailPath))
+      .then((url) => {
       loadedUrl = url;
       if (cancelled && url.startsWith('blob:')) URL.revokeObjectURL(url);
       else setObjectUrl(url);

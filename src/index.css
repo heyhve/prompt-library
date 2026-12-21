@@ -1,5 +1,8 @@
 @import './styles/themes.css';
-@import url('https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap');
+@import '@fontsource-variable/inter/index.css';
+@import '@fontsource-variable/instrument-sans/index.css';
+@import '@fontsource/instrument-serif/latin-400.css';
+@import '@fontsource/instrument-serif/latin-400-italic.css';
 
 @tailwind base;
 @tailwind components;
@@ -11,9 +14,9 @@
     --paper-100: #EDEBE6;
     --paper-200: #D9D7D2;
     --paper-300: #BFBDB9;
-    --paper-400: #A3A19D;
-    --paper-500: #888681;
-    --paper-600: #6D6C67;
+    --paper-400: #676560;
+    --paper-500: #625F5A;
+    --paper-600: #5D5B56;
     --paper-700: #54524E;
     --paper-800: #3C3A36;
     --paper-900: #252420;
@@ -81,7 +84,7 @@
   body {
     @apply bg-background text-foreground;
     font-feature-settings: "rlig" 1, "calt" 1;
-    font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
+    font-family: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
     transition: background-color 180ms ease, color 180ms ease;
   }
 }

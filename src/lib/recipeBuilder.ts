@@ -1,6 +1,6 @@
 import { Recipe, RecipeQuestionType } from "@/types/recipe";
 
-export type TaskType = "communication" | "planning" | "decision" | "practical" | "preparation" | "general";
+type TaskType = "communication" | "planning" | "decision" | "practical" | "preparation" | "general";
 
 export interface TaskDefinition {
   goal: string;
@@ -15,11 +15,7 @@ export interface TaskDefinition {
   originalRequest: string;
 }
 
-export interface RecipeBuilder {
-  build(request: string): Recipe;
-}
-
-export interface RecipeSpecQuestion {
+interface RecipeSpecQuestion {
   key: string;
   label: string;
   type: RecipeQuestionType;
@@ -162,6 +158,3 @@ export function buildFallbackRecipe(request: string): Recipe {
     updatedAt: new Date().toISOString(),
   };
 }
-
-// This is the replaceable boundary for a future structured AI Recipe builder.
-export const deterministicRecipeBuilder: RecipeBuilder = { build: buildFallbackRecipe };

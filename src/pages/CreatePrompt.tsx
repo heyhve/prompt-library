@@ -201,10 +201,6 @@ export function CreatePrompt() {
     <div className="container mx-auto max-w-3xl px-5 py-9 font-brand">
       <h1 className="mb-8 font-display text-4xl leading-tight text-paper-900">Create New Prompt</h1>
 
-      {/* Ad Banner */}
-      {/* <div className="mb-8">
-        <AdUnit type="banner" />
-      </div> */}
 
       <form onSubmit={handleSubmit} className="space-y-6 font-brand">
         <div className="space-y-2">

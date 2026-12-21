@@ -17,10 +17,10 @@ module.exports = {
     },
     extend: {
       fontFamily: {
-        sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        sans: ['Inter Variable', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         mono: ['Berkeley Mono', 'ui-monospace', 'monospace'],
         display: ['Instrument Serif', 'Georgia', 'serif'],
-        brand: ['Instrument Sans', 'Inter', 'sans-serif'],
+        brand: ['Instrument Sans Variable', 'Inter Variable', 'sans-serif'],
       },
       colors: {
         paper: {

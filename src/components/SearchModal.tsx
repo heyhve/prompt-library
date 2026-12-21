@@ -1,23 +1,23 @@
 import { communityPrompts } from '@/lib/community';
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { collection, query, getDocs, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { Prompt } from '@/types';
 import { useAuth } from '@/contexts/AuthContext';
-import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { MagnifyingGlassIcon } from '@heroicons/react/24/outline';
 import { ModelIcon } from '@/components/ModelIcon';
 import { Badge } from '@/components/ui/badge';
 
 interface SearchModalProps {
-  isOpen: boolean;
   onClose: () => void;
 }
 
-export function SearchModal({ isOpen, onClose }: SearchModalProps) {
+export function SearchModal({ onClose }: SearchModalProps) {
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { user } = useAuth();
   const [searchQuery, setSearchQuery] = useState('');
@@ -29,7 +29,11 @@ export function SearchModal({ isOpen, onClose }: SearchModalProps) {
     queryFn: async () => {
       if (!db) return { prompts: [] as Prompt[], projects: [] as { id: string; name: string }[] };
       const [community, ownSnap, projectSnap] = await Promise.all([
-        communityPrompts(),
+        queryClient.fetchQuery({
+          queryKey: ['community-prompts'],
+          queryFn: communityPrompts,
+          staleTime: 30_000,
+        }),
         user ? getDocs(query(collection(db, 'prompts'), where('authorId', '==', user.uid))) : undefined,
         user ? getDocs(collection(db, 'users', user.uid, 'projects')) : undefined,
       ]);
@@ -39,7 +43,7 @@ export function SearchModal({ isOpen, onClose }: SearchModalProps) {
       });
       const prompts = Array.from(merged.values());
       return { prompts, projects: (projectSnap?.docs ?? []).map((doc) => ({ id: doc.id, name: String(doc.data().name ?? 'Project') })) };
-    }, enabled: isOpen, staleTime: 0
+    },
   });
 
   const terms = searchQuery.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
@@ -50,34 +54,17 @@ export function SearchModal({ isOpen, onClose }: SearchModalProps) {
   const handleSelect = (promptId: string) => {
     navigate(`/prompt/${promptId}`);
     onClose();
-    setSearchQuery('');
   };
-  const handleProjectSelect = (projectId: string) => { navigate(`/library?project=${projectId}`); onClose(); setSearchQuery(''); };
-
-  // Reset search when modal closes
-  useEffect(() => {
-    if (!isOpen) {
-      setSearchQuery('');
-    }
-  }, [isOpen]);
-
-  // Focus input when modal opens
-  useEffect(() => {
-    if (isOpen) {
-      const input = document.getElementById('search-input');
-      if (input) {
-        input.focus();
-      }
-    }
-  }, [isOpen]);
+  const handleProjectSelect = (projectId: string) => { navigate(`/library?project=${projectId}`); onClose(); };
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-[600px] p-0">
+    <Dialog open onOpenChange={onClose}>
+      <DialogContent aria-describedby={undefined} className="sm:max-w-[600px] p-0">
+        <DialogTitle className="sr-only">Search prompts and projects</DialogTitle>
         <div className="flex items-center border-b p-4">
           <MagnifyingGlassIcon className="w-5 h-5 text-muted-foreground mr-2" />
           <Input
-            id="search-input"
+            autoFocus aria-label="Search prompts and projects"
             placeholder="Search prompts..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}

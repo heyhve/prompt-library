@@ -18,22 +18,10 @@ const read = <T,>(key: string, fallback: T): T => {
 };
 
 export const getProjects = () => read<Project[]>(PROJECTS_KEY, defaultProjects);
-export const saveProjects = (projects: Project[]) => localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
 export const getRecipes = () => read<Recipe[]>(RECIPES_KEY, starterRecipes);
 export const saveRecipes = (recipes: Recipe[]) => localStorage.setItem(RECIPES_KEY, JSON.stringify(recipes));
 export const getPrompts = () => read<SavedPrompt[]>(PROMPTS_KEY, []);
-export const savePrompts = (prompts: SavedPrompt[]) => localStorage.setItem(PROMPTS_KEY, JSON.stringify(prompts));
-
-export const savePrompt = (recipeId: string, content: string, answers: Record<string, string> = {}) => {
-  const prompts = getPrompts();
-  const now = new Date().toISOString();
-  const existing = prompts.find((prompt) => prompt.recipeId === recipeId);
-  const savedPrompt: SavedPrompt = existing
-    ? { ...existing, content, answers, updatedAt: now }
-    : { id: `prompt-${Date.now()}`, recipeId, content, answers, createdAt: now, updatedAt: now };
-  savePrompts(existing ? prompts.map((prompt) => prompt.recipeId === recipeId ? savedPrompt : prompt) : [...prompts, savedPrompt]);
-  return savedPrompt;
-};
+const savePrompts = (prompts: SavedPrompt[]) => localStorage.setItem(PROMPTS_KEY, JSON.stringify(prompts));
 
 export const duplicateRecipe = (recipeId: string) => {
   const recipe = getRecipes().find((item) => item.id === recipeId);

@@ -10,6 +10,16 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          firestore: ["firebase/firestore"],
+          auth: ["firebase/auth"],
+        },
+      },
+    },
+  },
   server: {
     port: 3000,
     open: true,

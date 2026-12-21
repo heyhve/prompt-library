@@ -38,9 +38,9 @@ export function MyRecipes() {
 
   const promptRows = (items: Prompt[]) => <div className="divide-y divide-paper-200 border-y border-paper-200">{items.map((prompt) => <button key={prompt.id} onClick={() => navigate(`/prompt/${prompt.id}`)} className="flex w-full flex-col gap-3 py-4 text-left transition hover:bg-paper-50 sm:flex-row sm:items-center sm:justify-between sm:px-2"><PromptPreviewThumbnail previews={prompt.visualPreviews} className="aspect-video w-full shrink-0 sm:w-32"/><span className="min-w-0 flex-1"><span className="block truncate font-display text-lg leading-6 text-paper-900">{prompt.title}</span><span className="mt-1 block line-clamp-1 text-xs leading-4 text-paper-600">{prompt.description}</span><span className="mt-2 flex flex-wrap gap-1">{(prompt.theme || prompt.category) && <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs text-indigo-700">{prompt.theme || prompt.category}</span>}{(prompt.tags ?? []).map((tag) => <span key={tag} className="rounded-full bg-paper-100 px-2 py-0.5 font-mono text-xs text-paper-600">#{tag}</span>)}</span></span><span className="flex shrink-0 flex-wrap gap-x-3 gap-y-1 text-xs text-paper-500"><span>{prompt.modelType?.join(", ") || "Any model"}</span><span className="inline-flex items-center gap-1">{prompt.isPublic ? <Globe2 className="h-3 w-3"/> : <LockKeyhole className="h-3 w-3"/>}{prompt.isPublic ? "Public" : "Private"}</span><span>Created {date(prompt.createdAt)}</span><span>Edited {date(prompt.updatedAt)}</span></span></button>)}</div>;
 
-  if (!user) return <main className="min-h-screen bg-paper-50 px-5 py-16 text-paper-900"><div className="mx-auto max-w-[1080px]"><p className="font-mono text-xs uppercase tracking-[.2em] text-paper-400">My Workspace</p><h1 className="mt-2 font-display text-5xl">My Library</h1><p className="mt-3 text-sm text-paper-600">Sign in to organize your prompts and projects.</p><Button onClick={signInWithGoogle} className="mt-6 rounded-md bg-indigo-600 text-white hover:bg-indigo-700">Sign in with Google</Button></div></main>;
+  if (!user) return <div className="min-h-screen bg-paper-50 px-5 py-16 text-paper-900"><div className="mx-auto max-w-[1080px]"><p className="font-mono text-xs uppercase tracking-[.2em] text-paper-400">My Workspace</p><h1 className="mt-2 font-display text-5xl">My Library</h1><p className="mt-3 text-sm text-paper-600">Sign in to organize your prompts and projects.</p><Button onClick={signInWithGoogle} className="mt-6 rounded-md bg-indigo-600 text-white hover:bg-indigo-700">Sign in with Google</Button></div></div>;
 
-  return <main className="min-h-screen bg-paper-50 px-5 pb-16 pt-9 text-paper-900 sm:px-7 lg:px-[25px] lg:pt-10">
+  return <div className="min-h-screen bg-paper-50 px-5 pb-16 pt-9 text-paper-900 sm:px-7 lg:px-[25px] lg:pt-10">
     <div className="mx-auto max-w-[1080px]">
       <header className="border-b border-paper-200 pb-7 sm:pb-8"><p className="font-mono text-xs font-medium uppercase tracking-[.2em] text-paper-400">My Workspace</p><h1 className="mt-2 font-display text-5xl leading-none tracking-[-.03em] sm:text-6xl">My Library</h1><p className="mt-3 max-w-[445px] text-sm leading-[1.55] text-paper-600">Your prompts, gathered around the projects you work on.</p></header>
 
@@ -55,5 +55,5 @@ export function MyRecipes() {
         {!filtered.length && <div className="mt-4 rounded-md border border-dashed border-paper-200 px-6 py-12 text-center"><h3 className="font-display text-lg">{search ? "No prompts found" : "Your prompt library is ready"}</h3><p className="mt-2 text-xs text-paper-500">{search ? "Try a different search." : "Create a prompt to see it here."}</p></div>}
       </section>
     </div>
-  </main>;
+  </div>;
 }

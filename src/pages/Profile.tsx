@@ -170,10 +170,6 @@ export function Profile() {
         </div>
       </section>
 
-      {/* Ad Banner */}
-      {/* <div className="mb-8">
-        <AdUnit type="banner" />
-      </div> */}
 
       <Tabs defaultValue="prompts">
         <TabsList>

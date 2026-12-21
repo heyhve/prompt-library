@@ -77,16 +77,3 @@ export interface Prompt {
   creatorId: string;
   isPublic: boolean;
 }
-
-export interface UserFavorite {
-  userId: string;
-  promptId: string;
-  createdAt: Date;
-}
-
-export interface UserVote {
-  userId: string;
-  promptId: string;
-  vote: 1 | -1;
-  createdAt: Date;
-}

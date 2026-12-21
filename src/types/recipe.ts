@@ -1,6 +1,6 @@
 export type RecipeQuestionType = "text" | "textarea" | "select" | "radio";
 
-export interface RecipeQuestion {
+interface RecipeQuestion {
   id: string;
   recipeId: string;
   key: string;

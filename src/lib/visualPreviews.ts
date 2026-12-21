@@ -1,13 +1,15 @@
-import { deleteObject, getBlob, ref } from 'firebase/storage';
-import { auth, storage as firebaseStorage } from '@/lib/firebase';
+import { deleteObject, getBlob, getStorage, ref } from 'firebase/storage';
+import { auth } from '@/lib/firebase';
 import { supabasePreviewStorage } from '@/lib/supabase';
 import type { PromptVisualPreview } from '@/types';
 
+const firebaseStorage = auth ? getStorage(auth.app) : null;
+
 export const MAX_VISUAL_PREVIEWS = 5;
-export const MAX_VISUAL_PREVIEW_SIZE = 20 * 1024 * 1024;
-export const VISUAL_PREVIEW_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm'];
-export const PUBLIC_PREVIEW_BUCKET = 'prompt-previews-public';
-export const PRIVATE_PREVIEW_BUCKET = 'prompt-previews-private';
+const MAX_VISUAL_PREVIEW_SIZE = 20 * 1024 * 1024;
+const VISUAL_PREVIEW_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm'];
+const PUBLIC_PREVIEW_BUCKET = 'prompt-previews-public';
+const PRIVATE_PREVIEW_BUCKET = 'prompt-previews-private';
 
 export function validateVisualPreview(file: File, currentCount: number): string | null {
   if (currentCount >= MAX_VISUAL_PREVIEWS) return `You can add up to ${MAX_VISUAL_PREVIEWS} previews per prompt.`;
@@ -24,7 +26,7 @@ function extensionFor(file: File): string {
   return extensions[file.type] || 'bin';
 }
 
-export function createPreviewMetadata(file: File, uid: string, promptId: string, order: number, isPublic = true, id = crypto.randomUUID()): PromptVisualPreview {
+function createPreviewMetadata(file: File, uid: string, promptId: string, order: number, isPublic = true, id = crypto.randomUUID()): PromptVisualPreview {
   const storageBucket = isPublic ? PUBLIC_PREVIEW_BUCKET : PRIVATE_PREVIEW_BUCKET;
   const storagePath = `${uid}/${promptId}/${id}.${extensionFor(file)}`;
   return {

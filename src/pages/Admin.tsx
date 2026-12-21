@@ -21,13 +21,11 @@ import {
   DialogActions,
   TextField,
 } from '@mui/material';
-import {
-  Flag,
-  Star,
-  StarBorder,
-  Delete,
-  ContentCopy,
-} from '@mui/icons-material';
+import Flag from '@mui/icons-material/Flag';
+import Star from '@mui/icons-material/Star';
+import StarBorder from '@mui/icons-material/StarBorder';
+import Delete from '@mui/icons-material/Delete';
+import ContentCopy from '@mui/icons-material/ContentCopy';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { collection, query, where, getDocs, getDoc, doc } from 'firebase/firestore';
 import { deletePromptPreviewFiles } from '@/lib/visualPreviews';
@@ -229,7 +227,7 @@ function AdminDashboard({ db }: { db: Firestore }) {
 
       {/* Ad Banner */}
       <div className="mb-8">
-        <AdUnit type="banner" />
+        <AdUnit />
       </div>
 
       <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>

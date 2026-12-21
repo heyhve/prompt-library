@@ -1,6 +1,6 @@
 import { Recipe } from "@/types/recipe";
 
-export const RECIPE_MATCH_THRESHOLD = 5;
+const RECIPE_MATCH_THRESHOLD = 5;
 
 export interface RecipeMatch {
   recipe: Recipe;

@@ -7,5 +7,3 @@ export const AI_MODELS = [
   'LLaMA',
   'Midjourney'
 ] as const;
-
-export type AIModel = typeof AI_MODELS[number]; 

@@ -1,9 +1,10 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Compass, Library, LogOut, Search, UserCircle, Mail, Plus } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
-import { SearchModal } from "@/components/SearchModal";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+
+const SearchModal = lazy(() => import("./SearchModal").then(m => ({ default: m.SearchModal })));
 
 export default function Navigation() {
   const { user, logout } = useAuth();
@@ -26,7 +27,7 @@ export default function Navigation() {
       <nav aria-label="Discover" className="mt-2">{nav.slice(0, 1).map(({ href, label, icon: Icon }) => <Link key={href} to={href} aria-current={location.pathname === href ? "page" : undefined} className={`flex h-9 items-center gap-2.5 rounded-md px-3 text-sm transition-colors ${location.pathname === href ? "bg-indigo-100 font-medium text-indigo-600" : "text-paper-600 hover:bg-paper-100"}`}><Icon className="h-[15px] w-[15px]" strokeWidth={1.7}/>{label}</Link>)}</nav>
       <div className="mt-6 px-2 text-xs font-medium uppercase tracking-[.16em] text-paper-400">Workspace</div>
       <nav aria-label="Workspace" className="mt-2">{nav.slice(1).map(({ href, label, icon: Icon }) => <Link key={href} to={href} aria-current={location.pathname === href ? "page" : undefined} className={`flex h-9 items-center gap-2.5 rounded-md px-3 text-sm transition-colors ${location.pathname === href ? "bg-indigo-100 font-medium text-indigo-600" : "text-paper-600 hover:bg-paper-100"}`}><Icon className="h-[15px] w-[15px]" strokeWidth={1.7}/>{label}</Link>)}</nav>
-      <div className="mt-auto border-t border-paper-200 pt-3"><div className="flex items-center justify-between text-xs text-paper-400"><span>Prompt Lab · 2025</span><div className="flex items-center gap-3"><a href="mailto:promptlabapp@gmail.com" aria-label="Email Prompt Lab" className="hover:text-indigo-600"><Mail className="h-3.5 w-3.5"/></a><a href="https://x.com/PromptLab00" aria-label="Prompt Lab on X" className="text-sm hover:text-indigo-600">𝕏</a></div></div></div>
+      <div className="mt-auto border-t border-paper-200 pt-3"><div className="flex items-center justify-between text-xs text-paper-400"><span>Prompt Lab · 2025</span><div className="flex items-center gap-3"><a href="mailto:promptlabapp@gmail.com" aria-label="Email Prompt Lab" className="hover:text-indigo-600"><Mail className="h-3.5 w-3.5"/></a><a href="https://x.com/PromptLab00" aria-label="𝕏 — Prompt Lab on X" className="text-sm hover:text-indigo-600">𝕏</a></div></div></div>
     </aside>
     <header className="sticky top-0 z-30 border-b border-paper-200 bg-paper-50 sm:ml-[200px]">
       <div className="mx-auto flex h-[62px] max-w-[1080px] items-center gap-4 px-4 sm:px-6 lg:px-[25px]">
@@ -34,8 +35,8 @@ export default function Navigation() {
           <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={1.7}/><span className="truncate">Search projects, your prompts, and community...</span><span className="ml-auto border-l border-paper-200 pl-2 text-xs uppercase tracking-wide">All</span><kbd className="hidden rounded border border-paper-100 px-1 text-xs sm:inline">⌘K</kbd>
         </button><button onClick={() => navigate("/create")} className="flex h-9 shrink-0 items-center gap-1.5 rounded-md bg-indigo-600 px-2.5 text-xs font-medium text-white transition hover:bg-indigo-700 sm:px-3 sm:text-xs"><Plus className="h-3.5 w-3.5"/><span className="hidden sm:inline">Save Prompt</span><span className="sm:hidden">Save</span></button><div>{userMenu}</div>
       </div>
-      <nav aria-label="Mobile navigation" className="flex gap-1 border-t border-paper-200 px-3 py-1 sm:hidden">{nav.map(({ href, label, icon: Icon }) => <Link key={href} to={href} className={`flex flex-1 items-center justify-center gap-1.5 rounded px-2 py-1.5 text-xs ${location.pathname === href ? "bg-indigo-100 text-indigo-600" : "text-muted-foreground"}`}><Icon className="h-3.5 w-3.5"/>{label}</Link>)}</nav>
+      <nav aria-label="Mobile navigation" className="flex gap-1 border-t border-paper-200 px-3 py-1 sm:hidden">{nav.map(({ href, label, icon: Icon }) => <Link key={href} to={href} className={`flex flex-1 items-center justify-center gap-1.5 rounded px-2 py-1.5 text-xs ${location.pathname === href ? "bg-indigo-100 text-indigo-600" : "text-paper-600"}`}><Icon className="h-3.5 w-3.5"/>{label}</Link>)}</nav>
     </header>
-    <SearchModal isOpen={searchOpen} onClose={() => setSearchOpen(false)}/>
+    {searchOpen && <Suspense fallback={null}><SearchModal onClose={() => setSearchOpen(false)}/></Suspense>}
   </>;
 }
